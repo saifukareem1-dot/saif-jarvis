@@ -7,6 +7,7 @@ import { BlurView } from "expo-blur";
 import * as Speech from "expo-speech";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 
+const API_URL = "https://saif-jarvis-api.saifukareem1.workers.dev/chat";
 const C = {
   bg: "#070B16", panel: "rgba(20,30,55,0.78)", border: "rgba(126,178,255,0.24)",
   cyan: "#58E6FF", violet: "#A78BFA", green: "#56F0B0",
@@ -58,6 +59,7 @@ export default function App() {
   const [plugins,setPlugins] = useState({});
   const [chat,setChat] = useState([{role:"jarvis",text:"Good day. SAIF JARVIS is online. What shall we work on?"}]);
   const [draft,setDraft] = useState("");
+  const [sending,setSending] = useState(false);
   const [listening,setListening] = useState(false);
 
   useSpeechRecognitionEvent("result", (event) => {
@@ -113,10 +115,43 @@ export default function App() {
       Alert.alert("Voice unavailable", error.message || "Please check your phone's speech recognition settings.");
     }
   };
-  const send = () => {
-    const msg=draft.trim(); if(!msg) return;
-    setChat(c=>[...c,{role:"you",text:msg},{role:"jarvis",text:"I have your request. Connect an AI provider in Plugin Hub to enable live AI responses. This starter keeps your data on this device."}]);
+  const send = async () => {
+    const msg = draft.trim();
+    if (!msg || sending) return;
+
+    const history = [
+      ...chat.filter((m, i) => !(i === 0 && m.role === "jarvis")),
+      { role: "you", text: msg }
+    ]
+      .filter(m => m.role === "you" || m.role === "jarvis")
+      .slice(-20);
+
+    setChat(c => [...c, { role: "you", text: msg }]);
     setDraft("");
+    setSending(true);
+
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history })
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Request failed (" + response.status + ")");
+
+      setChat(c => [...c, {
+        role: "jarvis",
+        text: data.reply || "I received an empty response."
+      }]);
+    } catch (error) {
+      setChat(c => [...c, {
+        role: "jarvis",
+        text: "I couldn't connect to Gemini: " + (error.message || "Please try again.")
+      }]);
+    } finally {
+      setSending(false);
+    }
   };
   const header = <View style={styles.header}>
     <View><Text style={styles.brand}>SAIF<Text style={{color:C.cyan}}> JARVIS</Text></Text><Text style={styles.kicker}>PERSONAL INTELLIGENCE SYSTEM</Text></View>
