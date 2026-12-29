@@ -12,7 +12,9 @@
       "resizeMode": "contain",
       "backgroundColor": "#070B16"
     },
-    "ios": { "supportsTablet": true },
+    "ios": {
+      "supportsTablet": true
+    },
     "android": {
       "package": "com.saifullah.saifjarvis",
       "versionCode": 1,
@@ -21,9 +23,23 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "description": "Personal AI command centre for business and life.",
+    "extra": {
+      "eas": {
+        "projectId": "7ee1ccfe-796e-47e6-b3d9-c6691a3a4dd6"
       }
     },
-    "web": { "favicon": "./assets/favicon.png" },
-    "description": "Personal AI command centre for business and life."
+    "plugins": [
+      "expo-secure-store",
+      "expo-speech-recognition"
+    ]
   }
 }

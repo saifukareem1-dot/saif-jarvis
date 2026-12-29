@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from "react";
-import {
-  SafeAreaView, View, Text, TouchableOpacity, ScrollView, TextInput,
-  StyleSheet, StatusBar, Switch, Alert
-} from "react-native";
+import {SafeAreaView, View, Text, TouchableOpacity, ScrollView, TextInput,
+  StyleSheet, StatusBar, Switch, Alert, BackHandler} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import * as Speech from "expo-speech";
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 
 const C = {
   bg: "#070B16", panel: "rgba(20,30,55,0.78)", border: "rgba(126,178,255,0.24)",
@@ -42,9 +41,35 @@ function Action({title,sub,onPress,color=C.cyan}) {
 }
 export default function App() {
   const [tab,setTab] = useState("HOME");
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        if (tab !== "HOME") {
+          setTab("HOME");
+          return true;
+        }
+        return false;
+      }
+    );
+    return () => subscription.remove();
+  }, [tab]);
+
   const [plugins,setPlugins] = useState({});
   const [chat,setChat] = useState([{role:"jarvis",text:"Good day. SAIF JARVIS is online. What shall we work on?"}]);
   const [draft,setDraft] = useState("");
+  const [listening,setListening] = useState(false);
+
+  useSpeechRecognitionEvent("result", (event) => {
+    const transcript = event.results?.[0]?.transcript;
+    if (transcript) setDraft(transcript);
+  });
+  useSpeechRecognitionEvent("start", () => setListening(true));
+  useSpeechRecognitionEvent("end", () => setListening(false));
+  useSpeechRecognitionEvent("error", (event) => {
+    setListening(false);
+    Alert.alert("Voice recognition", event.message || event.error || "Please try again.");
+  });
   const [name,setName] = useState("Saifullah");
   const [ready,setReady] = useState(false);
 
@@ -60,7 +85,34 @@ export default function App() {
     const next={...plugins,[id]:val}; setPlugins(next);
     await AsyncStorage.setItem("jarvis.plugins",JSON.stringify(next));
   };
-  const say = (s) => Speech.speak(s,{language:"en-IN",rate:0.96});
+  const say = (s) => Speech.speak(s,{
+    language: /[\\u0B80-\\u0BFF]/.test(s) ? "ta-IN" : "en-IN",
+    rate: 0.96
+  });
+
+  const startListening = async () => {
+    try {
+      if (listening) {
+        ExpoSpeechRecognitionModule.stop();
+        return;
+      }
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Microphone permission", "Please allow microphone access for SAIF JARVIS.");
+        return;
+      }
+      setDraft("");
+      ExpoSpeechRecognitionModule.start({
+        lang: "ta-IN",
+        interimResults: true,
+        continuous: false,
+        maxAlternatives: 1
+      });
+    } catch (error) {
+      setListening(false);
+      Alert.alert("Voice unavailable", error.message || "Please check your phone's speech recognition settings.");
+    }
+  };
   const send = () => {
     const msg=draft.trim(); if(!msg) return;
     setChat(c=>[...c,{role:"you",text:msg},{role:"jarvis",text:"I have your request. Connect an AI provider in Plugin Hub to enable live AI responses. This starter keeps your data on this device."}]);
@@ -107,7 +159,7 @@ export default function App() {
         {m.role==="jarvis" && <TouchableOpacity onPress={()=>say(m.text)}><Text style={{color:C.cyan,marginTop:8}}>▶  READ ALOUD</Text></TouchableOpacity>}
       </View>)}
     </ScrollView>
-    <View style={styles.composer}><TextInput value={draft} onChangeText={setDraft} placeholder="Give Jarvis a command..." placeholderTextColor={C.muted} style={styles.input}/><TouchableOpacity onPress={send} style={styles.send}><Text style={{color:C.bg,fontWeight:"900"}}>➤</Text></TouchableOpacity></View>
+    <View style={styles.composer}><TextInput value={draft} onChangeText={setDraft} placeholder="Give Jarvis a command..." placeholderTextColor={C.muted} style={styles.input}/><TouchableOpacity onPress={startListening} style={[styles.send,{marginRight:8,backgroundColor:listening?C.pink:C.violet}]}><Text style={{color:C.bg,fontWeight:"900"}}>{listening?"■":"🎙"}</Text></TouchableOpacity><TouchableOpacity onPress={send} style={styles.send}><Text style={{color:C.bg,fontWeight:"900"}}>➤</Text></TouchableOpacity></View>
   </View>;
 
   const business = <ScrollView>
